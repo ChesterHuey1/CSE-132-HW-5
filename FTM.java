@@ -11,19 +11,16 @@ public class FTM {
             conn.setAutoCommit(true);
             stmt = conn.createStatement();
 
-            // Drop tables from any previous run
             stmt.execute("DROP TABLE IF EXISTS influence CASCADE");
             stmt.execute("DROP TABLE IF EXISTS ftm_delta CASCADE");
             stmt.execute("DROP TABLE IF EXISTS ftm_new_delta CASCADE");
 
-            // Create influence table with FK constraints as specified
             stmt.execute(
                 "CREATE TABLE influence (" +
                 "  who  TEXT REFERENCES customer(name)," +
                 "  whom TEXT REFERENCES customer(name)" +
                 ")");
 
-            // Base case: direct fund relationships between customers
             stmt.execute(
                 "INSERT INTO influence " +
                 "SELECT DISTINCT d1.cname, d2.cname " +
@@ -34,9 +31,6 @@ public class FTM {
             // Delta starts as the full base case
             stmt.execute("CREATE TABLE ftm_delta AS SELECT * FROM influence");
 
-            // Semi-naive evaluation with logarithmic convergence:
-            // Each round computes (delta JOIN influence) UNION (influence JOIN delta)
-            // minus what's already known, doubling reachable path length each iteration.
             while (true) {
                 stmt.execute(
                     "CREATE TABLE ftm_new_delta AS " +
@@ -48,7 +42,6 @@ public class FTM {
                     "EXCEPT " +
                     "SELECT who, whom FROM influence");
 
-                // Only one boolean transferred to client per iteration
                 ResultSet rs = stmt.executeQuery(
                     "SELECT EXISTS (SELECT 1 FROM ftm_new_delta LIMIT 1)");
                 rs.next();
@@ -65,7 +58,6 @@ public class FTM {
                 stmt.execute("ALTER TABLE ftm_new_delta RENAME TO ftm_delta");
             }
 
-            // Clean up auxiliary tables
             stmt.execute("DROP TABLE IF EXISTS ftm_delta");
 
         } finally {
